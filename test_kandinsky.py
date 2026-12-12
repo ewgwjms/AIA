@@ -96,29 +96,39 @@ def generate_image(prompt, token, history=None, retries=3):
     }
 
     for attempt in range(retries):
-        response = requests.post(CHAT_URL, headers=headers, json=payload, verify=False)
-        response.raise_for_status()
-        assistant_msg = response.json()['choices'][0]['message']
-        content = assistant_msg['content']
-        
-        match = re.search(r'<img src="([^"]+)"', content)
-        if match:
-            file_id = match.group(1)
-            img_headers = {
-                'Accept': 'image/jpg',
-                'Authorization': f'Bearer {token}'
-            }
-            img_response = requests.get(f"{FILES_URL}/{file_id}/content", headers=img_headers, verify=False)
-            img_response.raise_for_status()
+        response = None
+        try:
+            response = requests.post(CHAT_URL, headers=headers, json=payload, verify=False)
+            response.raise_for_status()
+            assistant_msg = response.json()['choices'][0]['message']
+            content = assistant_msg['content']
             
-            filename = f"render_{int(time.time())}.jpg"
-            with open(filename, "wb") as f:
-                f.write(img_response.content)
+            match = re.search(r'<img src="([^"]+)"', content)
+            if match:
+                file_id = match.group(1)
+                img_headers = {
+                    'Accept': 'image/jpg',
+                    'Authorization': f'Bearer {token}'
+                }
+                img_response = requests.get(f"{FILES_URL}/{file_id}/content", headers=img_headers, verify=False)
+                img_response.raise_for_status()
+                
+                filename = f"render_{int(time.time())}.jpg"
+                with open(filename, "wb") as f:
+                    f.write(img_response.content)
+                
+                history.append(assistant_msg)
+                return filename, history
             
-            history.append(assistant_msg)
-            return filename, history
-        
-        print(f"Попытка {attempt + 1} не удалась. Ответ модели: {content}. Пробуем снова...")
+            print(f"Попытка {attempt + 1} не удалась. Ответ модели: {content}. Пробуем снова...")
+            
+        except requests.exceptions.HTTPError as e:
+            if response is not None and response.status_code >= 500 and attempt < retries - 1:
+                print(f"Сервер Сбера временно недоступен ({response.status_code}), повтор через 3 сек...")
+                time.sleep(3)
+                continue
+            raise e
+            
         time.sleep(2)
 
     return None, history
