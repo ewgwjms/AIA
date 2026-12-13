@@ -1,10 +1,15 @@
 import copy
-import time
 import streamlit as st
 from test_kandinsky import get_access_token, generate_image, AUTH_KEY, SCOPE
 
 st.set_page_config(page_title="Нейро-Архитектор", page_icon="🏛️", layout="wide")
 
+# Кэшируем токен на 25 минут для всего сервера, чтобы избежать ошибки 429
+@st.cache_data(ttl=1500)
+def get_cached_token():
+    return get_access_token(AUTH_KEY, SCOPE)
+
+# Инициализируем память сессии
 if "history" not in st.session_state:
     st.session_state.history = None
 if "current_image" not in st.session_state:
@@ -13,22 +18,11 @@ if "last_prompt" not in st.session_state:
     st.session_state.last_prompt = ""
 if "gallery" not in st.session_state:
     st.session_state.gallery = []
-if "token" not in st.session_state:
-    st.session_state.token = None
-if "token_time" not in st.session_state:
-    st.session_state.token_time = 0
-
-
-def get_cached_token():
-    if st.session_state.token is None or (time.time() - st.session_state.token_time > 1500):
-        st.session_state.token = get_access_token(AUTH_KEY, SCOPE)
-        st.session_state.token_time = time.time()
-    return st.session_state.token
-
 
 st.title("🏛️ Нейро-Архитектор")
 st.subheader("ИИ-ассистент для дизайна интерьеров и быстрого перехода в 3D")
 
+# Боковая панель
 with st.sidebar:
     st.header("⚙️ Параметры генерации")
     style = st.selectbox(
@@ -39,6 +33,8 @@ with st.sidebar:
         "Тип помещения:",
         ["Гостиная", "Спальня", "Рабочий кабинет", "Кухня", "Офис"]
     )
+
+# Основной ввод
 user_details = st.text_input(
     "Опиши детали (мебель, освещение, цвета):",
     placeholder="Например: панорамные окна, большой серый диван, торшер и деревянный стол"
@@ -71,6 +67,7 @@ if st.button("✨ Сгенерировать новый концепт", type="p
                 else:
                     st.error(f"Ошибка: {e}")
 
+# Рабочая область с текущей картинкой
 if st.session_state.current_image:
     st.divider()
     col1, col2 = st.columns([1, 1], gap="large")
@@ -150,3 +147,4 @@ if len(st.session_state.gallery) > 1:
                     st.rerun()
             else:
                 st.markdown("**✅ Выбрана сейчас**")
+
