@@ -27,7 +27,7 @@ def get_access_token(auth_key, scope):
         'RqUID': str(uuid.uuid4()),
         'Authorization': f'Basic {auth_key}'
     }
-    response = requests.post(AUTH_URL, headers=headers, data={'scope': scope}, verify=False)
+    response = requests.post(AUTH_URL, headers=headers, data={'scope': scope}, verify=False, timeout=25)
     response.raise_for_status()
     return response.json()['access_token']
 
@@ -61,7 +61,6 @@ def is_valid_design_prompt(prompt):
 
 
 def generate_image(prompt, token, history=None, retries=3):
-    # Проверяем запрос умным фильтром
     if not is_valid_design_prompt(prompt):
         print("Запрос отклонён системой безопасности: не относится к дизайну интерьеров.")
         return None, history
@@ -98,7 +97,7 @@ def generate_image(prompt, token, history=None, retries=3):
     for attempt in range(retries):
         response = None
         try:
-            response = requests.post(CHAT_URL, headers=headers, json=payload, verify=False)
+            response = requests.post(CHAT_URL, headers=headers, json=payload, verify=False, timeout=25)
             response.raise_for_status()
             assistant_msg = response.json()['choices'][0]['message']
             content = assistant_msg['content']
@@ -110,7 +109,7 @@ def generate_image(prompt, token, history=None, retries=3):
                     'Accept': 'image/jpg',
                     'Authorization': f'Bearer {token}'
                 }
-                img_response = requests.get(f"{FILES_URL}/{file_id}/content", headers=img_headers, verify=False)
+                img_response = requests.get(f"{FILES_URL}/{file_id}/content", headers=img_headers, verify=False, timeout=25)
                 img_response.raise_for_status()
                 
                 filename = f"render_{int(time.time())}.jpg"
@@ -122,9 +121,9 @@ def generate_image(prompt, token, history=None, retries=3):
             
             print(f"Попытка {attempt + 1} не удалась. Ответ модели: {content}. Пробуем снова...")
             
-        except requests.exceptions.HTTPError as e:
-            if response is not None and response.status_code >= 500 and attempt < retries - 1:
-                print(f"Сервер Сбера временно недоступен ({response.status_code}), повтор через 3 сек...")
+        except (requests.exceptions.HTTPError, requests.exceptions.Timeout) as e:
+            if attempt < retries - 1:
+                print(f"Временная задержка или ошибка сервера ({e}), повтор через 3 сек...")
                 time.sleep(3)
                 continue
             raise e
